@@ -1,0 +1,49 @@
+name: LiveCaption
+options:
+  bundleIdPrefix: com.nickvegetable
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+    DEVELOPMENT_TEAM: ""
+targets:
+  LiveCaption:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies:
+      - target: Broadcast
+    info:
+      path: Supporting/App-Info.plist
+      properties:
+        CFBundleDisplayName: 即時字幕
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSSpeechRecognitionUsageDescription: 用來把正在播放的英文轉成即時字幕
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nickvegetable.LiveCaption
+        TARGETED_DEVICE_FAMILY: "1"
+  Broadcast:
+    type: app-extension
+    platform: iOS
+    sources: [Broadcast]
+    info:
+      path: Supporting/Broadcast-Info.plist
+      properties:
+        CFBundleDisplayName: 即時字幕
+        NSSpeechRecognitionUsageDescription: 用來把正在播放的英文轉成即時字幕
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.broadcast-services-upload
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
+          RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nickvegetable.LiveCaption.Broadcast
+        TARGETED_DEVICE_FAMILY: "1"
