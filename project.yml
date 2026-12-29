@@ -8,37 +8,39 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
-    CODE_SIGNING_ALLOWED: "NO"
-    CODE_SIGNING_REQUIRED: "NO"
-    CODE_SIGN_IDENTITY: ""
-    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
 targets:
   LiveCaption:
     type: application
     platform: iOS
-    sources: [App]
+    sources: [App, Shared]
     dependencies:
       - target: Broadcast
+    scheme: {}
     info:
       path: Supporting/App-Info.plist
       properties:
         CFBundleDisplayName: 即時字幕
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        NSSpeechRecognitionUsageDescription: 用來把正在播放的英文轉成即時字幕
+        NSSpeechRecognitionUsageDescription: 用來把聽到的英文或中文轉成即時字幕
+        NSMicrophoneUsageDescription: 麥克風模式和跟讀練習需要用麥克風收音
+        ITSAppUsesNonExemptEncryption: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nickvegetable.LiveCaption
         TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        OTHER_LDFLAGS: "-weak_framework FoundationModels"
   Broadcast:
     type: app-extension
     platform: iOS
-    sources: [Broadcast]
+    sources: [Broadcast, Shared]
     info:
       path: Supporting/Broadcast-Info.plist
       properties:
         CFBundleDisplayName: 即時字幕
-        NSSpeechRecognitionUsageDescription: 用來把正在播放的英文轉成即時字幕
+        NSSpeechRecognitionUsageDescription: 用來把聽到的英文或中文轉成即時字幕
         NSExtension:
           NSExtensionPointIdentifier: com.apple.broadcast-services-upload
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
