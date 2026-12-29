@@ -88,6 +88,9 @@ struct ContentView: View {
             translator.request(newLines.filter { $0.stable && $0.isEnglish }.map(\.en))
             autoSuggest(newLines)
         }
+        .onChange(of: translator.restartToken) { _, _ in
+            translationConfig?.invalidate()
+        }
         .onChange(of: link.micRunning) { _, running in
             player.keepSession = running
         }
@@ -233,12 +236,12 @@ struct TranscriptScreen: View {
                 }
             }
             .onChange(of: link.lastUpdate) { _, _ in
-                if live && follow && pick == nil && assistant.lineID == nil {
+                if live && follow && pick == nil {
                     proxy.scrollTo("bottom", anchor: .bottom)
                 }
             }
             .onChange(of: translator.cache.count) { _, _ in
-                if live && follow && pick == nil && assistant.lineID == nil {
+                if live && follow && pick == nil {
                     proxy.scrollTo("bottom", anchor: .bottom)
                 }
             }
@@ -284,7 +287,6 @@ struct TranscriptScreen: View {
                 if line.isEnglish && line.stable {
                     Menu {
                         Button {
-                            follow = false
                             let idx = lines.firstIndex(of: line) ?? 0
                             let context = lines[max(0, idx - 6)..<idx].map(\.en)
                             assistant.suggest(for: line, context: Array(context), background: background)
@@ -620,52 +622,47 @@ struct ReplyPanel: View {
     let onCopy: (String) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label("回覆建議", systemImage: "lightbulb.fill")
-                    .font(.headline)
-                    .foregroundStyle(.orange)
-                Spacer()
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "lightbulb.fill").foregroundStyle(.orange)
+                Text("對方：\(assistant.source)")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if assistant.busy { ProgressView().controlSize(.small) }
                 Button { assistant.close() } label: {
-                    Image(systemName: "xmark.circle.fill").font(.title2)
+                    Image(systemName: "xmark.circle.fill").font(.title3)
                 }
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("關閉回覆建議")
             }
-            Text("對方：\(assistant.source)")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-            if assistant.busy {
-                HStack(spacing: 8) { ProgressView(); Text("產生中…").foregroundStyle(.secondary) }
-            }
             if let msg = assistant.message {
-                Text(msg).font(.callout).foregroundStyle(.red)
+                Text(msg).font(.footnote).foregroundStyle(.red)
             }
             ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
                     ForEach(assistant.suggestions) { s in
                         Button { onCopy(s.en) } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(s.en).font(.body.weight(.semibold)).foregroundStyle(.primary)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(s.en).font(.callout.weight(.semibold)).foregroundStyle(.primary)
                                 if !s.zh.isEmpty {
-                                    Text(s.zh).font(.callout).foregroundStyle(.secondary)
+                                    Text(s.zh).font(.footnote).foregroundStyle(.secondary)
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(10)
-                            .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
                         }
                         .buttonStyle(.plain)
                     }
                 }
             }
-            .frame(maxHeight: 220)
-            if !assistant.suggestions.isEmpty {
-                Text("點一下就會複製英文").font(.caption).foregroundStyle(.secondary)
-            }
+            .frame(maxHeight: 150)
         }
-        .padding()
+        .padding(.horizontal)
+        .padding(.vertical, 8)
         .background(Color.orange.opacity(0.08))
     }
 }
@@ -686,7 +683,7 @@ struct BottomBar: View {
                     if mailBusy {
                         HStack(spacing: 8) { ProgressView(); Text("準備中") }
                     } else {
-                        Label("寄信（含錄音）", systemImage: "envelope")
+                        Label("寄信", systemImage: "envelope")
                     }
                 }
                 .frame(maxWidth: .infinity)

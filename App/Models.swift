@@ -64,6 +64,8 @@ final class CaptionLink: ObservableObject {
     private var maxSeen: [String: Int] = [:]
     private var requested = Set<String>()
     private var saveScheduled = false
+    /// 這次打開 App 之後才開始的紀錄（首頁只顯示這些，舊的在歷史紀錄）
+    @Published private(set) var latestThisRun: String?
 
     // 麥克風模式
     private let micQueue = DispatchQueue(label: "LiveCaption.mic")
@@ -298,6 +300,7 @@ final class CaptionLink: ObservableObject {
             blocks[i].paragraphs = merged.values.sorted { $0.id < $1.id }
         } else {
             blocks.append(SessionBlock(id: s.sessionID, date: Date(), paragraphs: incoming))
+            latestThisRun = s.sessionID
         }
         scheduleSave()
     }
@@ -496,7 +499,12 @@ final class CaptionLink: ObservableObject {
     func currentSessionID(source: AudioSource) -> String? {
         if source == .mic, micRunning, let m = micState { return m.sessionID }
         if source == .device, connected, let l = live, l.isRunning { return l.sessionID }
-        return blocks.last?.id
+        return latestThisRun
+    }
+
+    /// 首頁清空（紀錄仍保留在歷史紀錄）
+    func clearScreen() {
+        latestThisRun = nil
     }
 
     var isLive: Bool { micRunning || (connected && live?.isRunning == true) }
@@ -615,6 +623,9 @@ final class ClipPlayer: ObservableObject {
 final class Translator: ObservableObject {
     @Published private(set) var cache: [String: String] = [:]
     @Published private(set) var errorText: String?
+    /// 翻譯連續失敗時 +1，畫面收到後會重新建立翻譯工作階段
+    @Published private(set) var restartToken = 0
+    private var failures = 0
 
     private struct Job {
         let texts: [String]
@@ -630,9 +641,13 @@ final class Translator: ObservableObject {
         let todo = texts.filter { cache[$0] == nil && !pending.contains($0) }
         guard !todo.isEmpty else { return }
         todo.forEach { pending.insert($0) }
-        stride(from: 0, to: todo.count, by: 8).forEach { start in
-            jobs.append(Job(texts: Array(todo[start..<min(start + 8, todo.count)]), done: nil))
+        // 最新的句子先翻
+        let firstSentenceJob = jobs.firstIndex(where: { $0.done == nil }) ?? jobs.count
+        var chunks: [Job] = []
+        stride(from: 0, to: todo.count, by: 6).forEach { start in
+            chunks.append(Job(texts: Array(todo[start..<min(start + 6, todo.count)]), done: nil))
         }
+        jobs.insert(contentsOf: chunks.reversed(), at: firstSentenceJob)
         wakeUp()
     }
 
@@ -651,7 +666,11 @@ final class Translator: ObservableObject {
     func run(session: TranslationSession) async {
         while !Task.isCancelled {
             if jobs.isEmpty {
-                await withCheckedContinuation { c in wake = c }
+                await withTaskCancellationHandler {
+                    await withCheckedContinuation { c in wake = c }
+                } onCancel: {
+                    Task { @MainActor in self.wakeUp() }
+                }
                 continue
             }
             let job = jobs.removeFirst()
@@ -669,12 +688,19 @@ final class Translator: ObservableObject {
                 for (k, v) in out { cache[k] = v }
                 job.texts.forEach { pending.remove($0) }
                 errorText = nil
+                failures = 0
                 job.done?(out)
             } catch {
-                errorText = "翻譯失敗：\(error.localizedDescription)"
+                errorText = "翻譯暫時失敗，正在重新啟動…"
                 job.texts.forEach { pending.remove($0) }
                 job.done?([:])
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                failures += 1
+                if failures >= 2 {
+                    failures = 0
+                    restartToken += 1     // 讓畫面重新建立翻譯工作階段
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
         }
     }
